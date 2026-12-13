@@ -1,0 +1,39 @@
+name: build-assets
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  decode:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Decode base64 assets
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import base64, glob, json, os
+          for p in sorted(glob.glob("*.b64.json")):
+              d = json.load(open(p))
+              for path, b in d.items():
+                  d1 = os.path.dirname(path)
+                  if d1:
+                      os.makedirs(d1, exist_ok=True)
+                  with open(path, "wb") as f:
+                      f.write(base64.b64decode(b))
+                  print("wrote", path, os.path.getsize(path))
+          PY
+      - name: Commit decoded assets
+        run: |
+          set -euo pipefail
+          git config user.name "asset-builder"
+          git config user.email "asset-builder@users.noreply.github.com"
+          git add -A
+          if git diff --cached --quiet; then
+            echo "nothing to commit"
+          else
+            git commit -m "build: decode binary assets"
+            git push
+          fi
